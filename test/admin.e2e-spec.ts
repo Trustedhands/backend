@@ -672,6 +672,69 @@ describe('Admin console (e2e)', () => {
     });
   });
 
+  describe('suggesting everyone', () => {
+    it('still suggests workers who don’t fit, after the ones who do, and lets staff assign them', async () => {
+      const fits = await createVerifiedWorker(t, { fullName: 'Aline Uwase' });
+      const cook = await createVerifiedWorker(t, {
+        fullName: 'Eric Habimana',
+        categories: ['COOKING'],
+      });
+      const draft = (
+        await t.prisma.worker.create({
+          data: {
+            fullName: 'Diane Iradukunda',
+            gender: 'FEMALE',
+            categories: ['CLEANING'],
+            phone: '+250788000222',
+          },
+        })
+      ).id;
+      workerIds.push(fits, cook, draft);
+
+      const id = await newRequest({
+        scheduledAt: new Date(Date.now() + 9 * 864e5).toISOString(),
+      });
+      const suggestions = await t
+        .http()
+        .get(`/v1/admin/service-requests/${id}/suggested-workers`)
+        .set(bearer(superAdmin))
+        .expect(200);
+      const ids = suggestions.body.map((s: { id: string }) => s.id);
+      const byId = Object.fromEntries(
+        suggestions.body.map((s: { id: string }) => [s.id, s]),
+      );
+      expect(byId[fits]).toMatchObject({
+        offersService: true,
+        assignable: true,
+      });
+      expect(byId[cook]).toMatchObject({
+        offersService: false,
+        assignable: true,
+      });
+      expect(byId[draft]).toMatchObject({
+        status: 'DRAFT',
+        assignable: false,
+      });
+      expect(ids.indexOf(fits)).toBeLessThan(ids.indexOf(cook));
+      expect(ids.indexOf(fits)).toBeLessThan(ids.indexOf(draft));
+
+      // A worker who doesn't list the service can be held; an unverified one can't
+      await t
+        .http()
+        .post(`/v1/admin/service-requests/${id}/price`)
+        .set(bearer(superAdmin))
+        .send({ workerFeeRwf: 15000, workerId: draft })
+        .expect(409)
+        .expect((r) => expect(r.body.code).toBe('worker_not_assignable'));
+      await t
+        .http()
+        .post(`/v1/admin/service-requests/${id}/price`)
+        .set(bearer(superAdmin))
+        .send({ workerFeeRwf: 15000, workerId: cook })
+        .expect(200);
+    });
+  });
+
   describe('customer service', () => {
     it('assigns, notes internally and replies to the client by email', async () => {
       const ticket = await t

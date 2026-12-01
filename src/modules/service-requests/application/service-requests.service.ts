@@ -150,7 +150,7 @@ export class ServiceRequestsService {
     const request = await this.load(id, { id: adminId, isAdmin: true });
     // Changing the price mid-payment would leave the MoMo charge and the quote out of step
     await this.assertNoPendingPayment(id);
-    await this.workers.assertAssignable(input.workerId, request.category);
+    await this.workers.assertAssignable(input.workerId);
     const settings = await this.config.settings();
     const fees =
       request.kind === 'PLACEMENT'
@@ -177,7 +177,7 @@ export class ServiceRequestsService {
   ): Promise<void> {
     const request = await this.load(id, { id: adminId, isAdmin: true });
     const chosen = workerId ?? request.assignedWorkerId;
-    if (chosen) await this.workers.assertAssignable(chosen, request.category);
+    if (chosen) await this.workers.assertAssignable(chosen);
     request.assignWorker(chosen ?? null, adminId);
     await this.requests.save(request);
   }

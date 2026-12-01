@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { WorkerStatus } from '../../../generated/prisma/enums.js';
 import { ReviewView } from '../../reviews/presentation/review.dto.js';
 import {
   GenderPreference,
@@ -189,4 +190,11 @@ export class SuggestedWorkerView {
   genderMatch: boolean;
   /** Currently held or confirmed on this request */
   isAssigned: boolean;
+  /** Lists the request's service */
+  offersService: boolean;
+  @ApiProperty({ enum: WorkerStatus })
+  status: WorkerStatus;
+  active: boolean;
+  /** Verified and active, so they can be held or assigned */
+  assignable: boolean;
 }

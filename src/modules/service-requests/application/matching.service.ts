@@ -3,6 +3,7 @@ import { NotFoundError } from '../../../shared/domain/domain-error.js';
 import { PrismaService } from '../../../shared/database/prisma.service.js';
 import { formatRequestRef } from '../../../shared/http/references.js';
 import { ConfigurationService } from '../../configuration/application/configuration.service.js';
+import { isAssignable } from '../../workers/domain/worker-profile.js';
 import { loadWorkerStats } from '../../workers/infrastructure/worker-stats.js';
 import {
   distanceKm,
@@ -32,12 +33,10 @@ export class MatchingService {
     if (!request)
       throw new NotFoundError('service_request_not_found', 'Request not found');
 
+    // Every worker is suggested, so staff can still assign someone when no one
+    // fits the request; full matches rank first
     const workers = await this.prisma.worker.findMany({
-      where: {
-        status: 'VERIFIED',
-        active: true,
-        categories: { has: request.category },
-      },
+      orderBy: { createdAt: 'desc' },
       take: 200,
     });
     const ids = workers.map((w) => w.id);
@@ -128,6 +127,10 @@ export class MatchingService {
           request.preferredGender === 'ANY' ||
           request.preferredGender === w.gender,
         isAssigned: request.assignedWorkerId === w.id,
+        offersService: w.categories.includes(request.category),
+        status: w.status,
+        active: w.active,
+        assignable: isAssignable(w),
       };
     });
 
@@ -137,6 +140,11 @@ export class MatchingService {
         : sort === 'distance'
           ? ['DISTANCE', 'AVAILABILITY']
           : (settings.matchingPriority as MatchingCriterion[]);
-    return rankCandidates(candidates, priority);
+    // Assignable workers who offer the service come first, each group ranked
+    // by the chosen priority
+    const fits = (c: (typeof candidates)[number]) =>
+      c.assignable && c.offersService;
+    const ranked = rankCandidates(candidates, priority);
+    return [...ranked.filter(fits), ...ranked.filter((c) => !fits(c))];
   }
 }

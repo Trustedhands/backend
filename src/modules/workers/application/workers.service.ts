@@ -432,11 +432,11 @@ export class WorkersService {
   }
 
   /** Used by the service-requests context before holding or confirming a worker. */
-  async assertAssignable(
-    id: string,
-    category?: string,
-    db: Db = this.prisma,
-  ): Promise<void> {
+  /**
+   * Only verified, active workers can be held or assigned. Staff may assign a
+   * worker to a service they don't list, since they choose deliberately.
+   */
+  async assertAssignable(id: string, db: Db = this.prisma): Promise<void> {
     const worker = await db.worker.findUnique({ where: { id } });
     if (!worker)
       throw new NotFoundError('worker_not_found', 'Worker not found');
@@ -444,12 +444,6 @@ export class WorkersService {
       throw new ConflictError(
         'worker_not_assignable',
         `${worker.fullName} isn't verified and active`,
-      );
-    }
-    if (category && !worker.categories.includes(category)) {
-      throw new ConflictError(
-        'worker_wrong_service',
-        `${worker.fullName} doesn't offer this service`,
       );
     }
   }
